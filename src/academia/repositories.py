@@ -1,3 +1,4 @@
+from contextlib import nullcontext
 from typing import Any
 
 import psycopg
@@ -5,6 +6,11 @@ from psycopg import sql
 from psycopg.rows import dict_row
 
 from academia.database import load_database_environment
+
+
+def get_connection() -> psycopg.Connection[Any]:
+    load_database_environment()
+    return psycopg.connect("", row_factory=dict_row)
 
 
 class Repository:
@@ -21,8 +27,7 @@ class Repository:
         self.filters = filters
 
     def _connect(self) -> psycopg.Connection[Any]:
-        load_database_environment()
-        return psycopg.connect("", row_factory=dict_row)
+        return get_connection()
 
     def _check_fields(self, data: dict[str, Any], allowed: set[str]) -> None:
         unknown = data.keys() - allowed
@@ -44,7 +49,11 @@ class Repository:
         ]
         return sql.SQL(" AND ").join(clauses), list(values)
 
-    def create(self, data: dict[str, Any]) -> dict[str, Any]:
+    def create(
+        self,
+        data: dict[str, Any],
+        conn: psycopg.Connection[Any] | None = None,
+    ) -> dict[str, Any]:
         self._check_fields(data, self.fields)
         if not data:
             raise ValueError("Informe ao menos um campo")
@@ -54,13 +63,17 @@ class Repository:
             sql.SQL(", ").join(map(sql.Identifier, columns)),
             sql.SQL(", ").join(self._value_placeholder(field) for field in columns),
         )
-        with self._connect() as connection:
+        with nullcontext(conn) if conn is not None else self._connect() as connection:
             return connection.execute(statement, list(data.values())).fetchone()
 
-    def get(self, key: int | tuple[int, ...]) -> dict[str, Any] | None:
+    def get(
+        self,
+        key: int | tuple[int, ...],
+        conn: psycopg.Connection[Any] | None = None,
+    ) -> dict[str, Any] | None:
         where, values = self._key_where(key)
         statement = sql.SQL("SELECT * FROM {} WHERE {}").format(sql.Identifier(self.table), where)
-        with self._connect() as connection:
+        with nullcontext(conn) if conn is not None else self._connect() as connection:
             return connection.execute(statement, values).fetchone()
 
     def list(
@@ -69,6 +82,7 @@ class Repository:
         *,
         limit: int = 50,
         offset: int = 0,
+        conn: psycopg.Connection[Any] | None = None,
     ) -> list[dict[str, Any]]:
         filters = filters or {}
         self._check_fields(filters, self.filters)
@@ -85,17 +99,18 @@ class Repository:
         order = sql.SQL(", ").join(map(sql.Identifier, self.identifiers))
         statement += sql.SQL(" ORDER BY {} LIMIT %s OFFSET %s").format(order)
         parameters = [*filters.values(), limit, offset]
-        with self._connect() as connection:
+        with nullcontext(conn) if conn is not None else self._connect() as connection:
             return connection.execute(statement, parameters).fetchall()
 
     def update(
         self,
         key: int | tuple[int, ...],
         changes: dict[str, Any],
+        conn: psycopg.Connection[Any] | None = None,
     ) -> dict[str, Any] | None:
         self._check_fields(changes, self.fields)
         if not changes:
-            return self.get(key)
+            return self.get(key, conn=conn)
         where, key_values = self._key_where(key)
         assignments = sql.SQL(", ").join(
             sql.SQL("{} = {}").format(sql.Identifier(field), self._value_placeholder(field))
@@ -104,16 +119,20 @@ class Repository:
         statement = sql.SQL("UPDATE {} SET {} WHERE {} RETURNING *").format(
             sql.Identifier(self.table), assignments, where
         )
-        with self._connect() as connection:
+        with nullcontext(conn) if conn is not None else self._connect() as connection:
             return connection.execute(statement, [*changes.values(), *key_values]).fetchone()
 
-    def delete(self, key: int | tuple[int, ...]) -> bool:
+    def delete(
+        self,
+        key: int | tuple[int, ...],
+        conn: psycopg.Connection[Any] | None = None,
+    ) -> bool:
         where, values = self._key_where(key)
         returning = sql.SQL(", ").join(map(sql.Identifier, self.identifiers))
         statement = sql.SQL("DELETE FROM {} WHERE {} RETURNING {}").format(
             sql.Identifier(self.table), where, returning
         )
-        with self._connect() as connection:
+        with nullcontext(conn) if conn is not None else self._connect() as connection:
             return connection.execute(statement, values).fetchone() is not None
 
 

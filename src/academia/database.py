@@ -17,6 +17,7 @@ def _run_script(script: str, *, recreate: bool = False) -> None:
         if recreate:
             connection.execute(
                 """
+                DROP VIEW IF EXISTS vw_resumo_planos, vw_painel_alunos CASCADE;
                 DROP TABLE IF EXISTS Item_Treino, Exercicio, Treino,
                     Avaliacao_Fisica, Instrutor, Aluno, Plano CASCADE;
                 DROP TYPE IF EXISTS grupo_muscular CASCADE;
@@ -26,7 +27,9 @@ def _run_script(script: str, *, recreate: bool = False) -> None:
 
 
 def create_schema(*, recreate: bool = False) -> None:
-    _run_script((SQL_DIR / "esquema.sql").read_text(encoding="utf-8"), recreate=recreate)
+    schema = (SQL_DIR / "esquema.sql").read_text(encoding="utf-8")
+    reports = (SQL_DIR / "relatorios.sql").read_text(encoding="utf-8")
+    _run_script(f"{schema}\n{reports}", recreate=recreate)
 
 
 def populate() -> None:

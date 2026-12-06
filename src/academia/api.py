@@ -1,59 +1,46 @@
 from datetime import date
-from decimal import Decimal
-from typing import Any, Literal
+from typing import Any
 
-import psycopg
 from fastapi import FastAPI, HTTPException, Query, Request, Response
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from academia.repositories import (
-    Repository,
-    alunos,
-    avaliacoes,
-    exercicios,
-    instrutores,
-    itens_treino,
-    planos,
-    treinos,
+from academia import services
+from academia.dto import (
+    AlunoCreate,
+    AlunoUpdate,
+    ExercicioCreate,
+    ExercicioUpdate,
+    GrupoMuscular,
+    InstrutorCreate,
+    InstrutorUpdate,
+    ItemTreinoCreate,
+    ItemTreinoUpdate,
+    PlanoCreate,
+    PlanoUpdate,
+    TreinoCreate,
+    TreinoUpdate,
+)
+from academia.dto import (
+    AvaliacaoFisicaCreate as AvaliacaoCreate,
+)
+from academia.dto import (
+    AvaliacaoFisicaUpdate as AvaliacaoUpdate,
+)
+from academia.exceptions import (
+    ConflitoDados,
+    ErroIntegridadeBanco,
+    RegistroNaoEncontrado,
+    RegraNegocioViolada,
 )
 
 
 class InputModel(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-
-class PlanoCreate(InputModel):
-    nome_plano: str = Field(min_length=1, max_length=50)
-    valor_mensal: Decimal = Field(gt=0, max_digits=10, decimal_places=2)
-    duracao_meses: int = Field(gt=0)
-
-
-class PlanoUpdate(InputModel):
-    nome_plano: str | None = Field(default=None, min_length=1, max_length=50)
-    valor_mensal: Decimal | None = Field(default=None, gt=0, max_digits=10, decimal_places=2)
-    duracao_meses: int | None = Field(default=None, gt=0)
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
 
 class PlanoFilter(InputModel):
     nome_plano: str | None = None
-
-
-class AlunoCreate(InputModel):
-    id_plano: int = Field(gt=0)
-    nome: str = Field(min_length=1, max_length=100)
-    cpf: str = Field(pattern=r"^[0-9]{11}$")
-    email: str = Field(min_length=3, max_length=100)
-    telefone: str = Field(min_length=1, max_length=15)
-    data_nascimento: date
-
-
-class AlunoUpdate(InputModel):
-    id_plano: int | None = Field(default=None, gt=0)
-    nome: str | None = Field(default=None, min_length=1, max_length=100)
-    cpf: str | None = Field(default=None, pattern=r"^[0-9]{11}$")
-    email: str | None = Field(default=None, min_length=3, max_length=100)
-    telefone: str | None = Field(default=None, min_length=1, max_length=15)
-    data_nascimento: date | None = None
 
 
 class AlunoFilter(InputModel):
@@ -63,42 +50,10 @@ class AlunoFilter(InputModel):
     email: str | None = None
 
 
-class InstrutorCreate(InputModel):
-    nome: str = Field(min_length=1, max_length=100)
-    cref: str = Field(min_length=1, max_length=20)
-    email: str = Field(min_length=3, max_length=100)
-    telefone: str = Field(min_length=1, max_length=15)
-
-
-class InstrutorUpdate(InputModel):
-    nome: str | None = Field(default=None, min_length=1, max_length=100)
-    cref: str | None = Field(default=None, min_length=1, max_length=20)
-    email: str | None = Field(default=None, min_length=3, max_length=100)
-    telefone: str | None = Field(default=None, min_length=1, max_length=15)
-
-
 class InstrutorFilter(InputModel):
     nome: str | None = None
     cref: str | None = None
     email: str | None = None
-
-
-class AvaliacaoCreate(InputModel):
-    id_aluno: int = Field(gt=0)
-    id_instrutor: int = Field(gt=0)
-    data_avaliacao: date | None = None
-    peso: Decimal = Field(gt=0, max_digits=5, decimal_places=2)
-    altura: Decimal = Field(gt=0, max_digits=3, decimal_places=2)
-    percentual_gordura: Decimal = Field(ge=0, le=100, max_digits=4, decimal_places=2)
-
-
-class AvaliacaoUpdate(InputModel):
-    id_aluno: int | None = Field(default=None, gt=0)
-    id_instrutor: int | None = Field(default=None, gt=0)
-    data_avaliacao: date | None = None
-    peso: Decimal | None = Field(default=None, gt=0, max_digits=5, decimal_places=2)
-    altura: Decimal | None = Field(default=None, gt=0, max_digits=3, decimal_places=2)
-    percentual_gordura: Decimal | None = Field(default=None, ge=0, le=100, max_digits=4, decimal_places=2)
 
 
 class AvaliacaoFilter(InputModel):
@@ -107,67 +62,15 @@ class AvaliacaoFilter(InputModel):
     data_avaliacao: date | None = None
 
 
-class TreinoCreate(InputModel):
-    id_aluno: int = Field(gt=0)
-    id_instrutor: int = Field(gt=0)
-    objetivo: str = Field(min_length=1, max_length=100)
-    data_criacao: date | None = None
-
-
-class TreinoUpdate(InputModel):
-    id_aluno: int | None = Field(default=None, gt=0)
-    id_instrutor: int | None = Field(default=None, gt=0)
-    objetivo: str | None = Field(default=None, min_length=1, max_length=100)
-    data_criacao: date | None = None
-
-
 class TreinoFilter(InputModel):
     id_aluno: int | None = Field(default=None, gt=0)
     id_instrutor: int | None = Field(default=None, gt=0)
     objetivo: str | None = None
 
 
-GrupoMuscular = Literal[
-    "Peito",
-    "Pernas",
-    "Costas",
-    "Ombros",
-    "Bíceps",
-    "Tríceps",
-    "Glúteos",
-    "Abdômen",
-]
-
-
-class ExercicioCreate(InputModel):
-    nome_exercicio: str = Field(min_length=1, max_length=100)
-    grupo_muscular: GrupoMuscular
-
-
-class ExercicioUpdate(InputModel):
-    nome_exercicio: str | None = Field(default=None, min_length=1, max_length=100)
-    grupo_muscular: GrupoMuscular | None = None
-
-
 class ExercicioFilter(InputModel):
     nome_exercicio: str | None = None
     grupo_muscular: GrupoMuscular | None = None
-
-
-class ItemTreinoCreate(InputModel):
-    id_treino: int = Field(gt=0)
-    id_exercicio: int = Field(gt=0)
-    series: int = Field(gt=0)
-    repeticoes: int = Field(gt=0)
-    carga_kg: Decimal = Field(ge=0, max_digits=5, decimal_places=2)
-    ordem: int = Field(gt=0)
-
-
-class ItemTreinoUpdate(InputModel):
-    series: int | None = Field(default=None, gt=0)
-    repeticoes: int | None = Field(default=None, gt=0)
-    carga_kg: Decimal | None = Field(default=None, ge=0, max_digits=5, decimal_places=2)
-    ordem: int | None = Field(default=None, gt=0)
 
 
 class ItemTreinoFilter(InputModel):
@@ -178,16 +81,27 @@ class ItemTreinoFilter(InputModel):
 app = FastAPI(title="Sistema Academia")
 
 
-@app.exception_handler(psycopg.IntegrityError)
-async def handle_integrity_error(request: Request, error: psycopg.IntegrityError) -> Response:
-    return Response(
-        content='{"detail":"A operação viola uma restrição do banco de dados"}',
-        status_code=409,
-        media_type="application/json",
-    )
+@app.exception_handler(RegistroNaoEncontrado)
+async def handle_not_found(_request: Request, error: RegistroNaoEncontrado) -> JSONResponse:
+    return JSONResponse(status_code=404, content={"detail": str(error)})
 
 
-def validate(model: type[InputModel], data: dict[str, Any]) -> InputModel:
+@app.exception_handler(ConflitoDados)
+async def handle_conflict(_request: Request, error: ConflitoDados) -> JSONResponse:
+    return JSONResponse(status_code=409, content={"detail": str(error)})
+
+
+@app.exception_handler(RegraNegocioViolada)
+async def handle_business_rule(_request: Request, error: RegraNegocioViolada) -> JSONResponse:
+    return JSONResponse(status_code=422, content={"detail": str(error)})
+
+
+@app.exception_handler(ErroIntegridadeBanco)
+async def handle_database_integrity(_request: Request, error: ErroIntegridadeBanco) -> JSONResponse:
+    return JSONResponse(status_code=500, content={"detail": str(error)})
+
+
+def validate(model: type[BaseModel], data: dict[str, Any]) -> BaseModel:
     try:
         return model.model_validate(data)
     except ValidationError as error:
@@ -196,44 +110,41 @@ def validate(model: type[InputModel], data: dict[str, Any]) -> InputModel:
 
 def register_crud(
     path: str,
-    label: str,
-    repository: Repository,
-    create_model: type[InputModel],
-    update_model: type[InputModel],
-    filter_model: type[InputModel],
+    create_service: Any,
+    get_service: Any,
+    list_service: Any,
+    update_service: Any,
+    delete_service: Any,
+    create_model: type[BaseModel],
+    update_model: type[BaseModel],
+    filter_model: type[BaseModel],
     identifiers: tuple[str, ...] = ("item_id",),
 ) -> None:
     def list_items(
         request: Request,
         limit: int = Query(default=50, ge=1, le=100),
         offset: int = Query(default=0, ge=0),
-    ) -> list[dict[str, Any]]:
+    ) -> Any:
         params = dict(request.query_params)
         params.pop("limit", None)
         params.pop("offset", None)
         filters = validate(filter_model, params).model_dump(exclude_unset=True, exclude_none=True)
-        return repository.list(filters, limit=limit, offset=offset)
+        return list_service(filters, limite=limit, deslocamento=offset)
 
-    def create_item(payload: dict[str, Any]) -> dict[str, Any]:
-        data = validate(create_model, payload).model_dump(exclude_none=True)
-        return repository.create(data)
+    def create_item(payload: dict[str, Any]) -> Any:
+        return create_service(validate(create_model, payload))
 
-    def get_by_key(key: int | tuple[int, ...]) -> dict[str, Any]:
-        item = repository.get(key)
-        if item is None:
-            raise HTTPException(status_code=404, detail=f"{label} não encontrado")
-        return item
-
-    def update_by_key(key: int | tuple[int, ...], payload: dict[str, Any]) -> dict[str, Any]:
-        data = validate(update_model, payload).model_dump(exclude_unset=True)
-        item = repository.update(key, data)
-        if item is None:
-            raise HTTPException(status_code=404, detail=f"{label} não encontrado")
-        return item
+    def update_by_key(key: int | tuple[int, ...], payload: dict[str, Any]) -> Any:
+        data = validate(update_model, payload)
+        if isinstance(key, tuple):
+            return update_service(*key, data)
+        return update_service(key, data)
 
     def delete_by_key(key: int | tuple[int, ...]) -> Response:
-        if not repository.delete(key):
-            raise HTTPException(status_code=404, detail=f"{label} não encontrado")
+        if isinstance(key, tuple):
+            delete_service(*key)
+        else:
+            delete_service(key)
         return Response(status_code=204)
 
     create_item.__annotations__["payload"] = create_model
@@ -242,10 +153,10 @@ def register_crud(
     app.add_api_route(path, create_item, methods=["POST"], status_code=201, name=f"criar_{route_name}")
 
     if len(identifiers) == 1:
-        def get_item(item_id: int) -> dict[str, Any]:
-            return get_by_key(item_id)
+        def get_item(item_id: int) -> Any:
+            return get_service(item_id)
 
-        def update_item(item_id: int, payload: dict[str, Any]) -> dict[str, Any]:
+        def update_item(item_id: int, payload: dict[str, Any]) -> Any:
             return update_by_key(item_id, payload)
 
         def delete_item(item_id: int) -> Response:
@@ -257,10 +168,10 @@ def register_crud(
         app.add_api_route(item_path, update_item, methods=["PATCH"], name=f"atualizar_{route_name}")
         app.add_api_route(item_path, delete_item, methods=["DELETE"], status_code=204, name=f"remover_{route_name}")
     else:
-        def get_item(id_treino: int, id_exercicio: int) -> dict[str, Any]:
-            return get_by_key((id_treino, id_exercicio))
+        def get_item(id_treino: int, id_exercicio: int) -> Any:
+            return get_service(id_treino, id_exercicio)
 
-        def update_item(id_treino: int, id_exercicio: int, payload: dict[str, Any]) -> dict[str, Any]:
+        def update_item(id_treino: int, id_exercicio: int, payload: dict[str, Any]) -> Any:
             return update_by_key((id_treino, id_exercicio), payload)
 
         def delete_item(id_treino: int, id_exercicio: int) -> Response:
@@ -273,25 +184,76 @@ def register_crud(
         app.add_api_route(item_path, delete_item, methods=["DELETE"], status_code=204, name=f"remover_{route_name}")
 
 
-register_crud("/planos", "Plano", planos, PlanoCreate, PlanoUpdate, PlanoFilter)
-register_crud("/alunos", "Aluno", alunos, AlunoCreate, AlunoUpdate, AlunoFilter)
+register_crud(
+    "/planos",
+    services.criar_plano, services.buscar_plano, services.listar_planos,
+    services.atualizar_plano, services.remover_plano,
+    PlanoCreate, PlanoUpdate, PlanoFilter,
+)
+register_crud(
+    "/alunos",
+    services.criar_aluno, services.buscar_aluno, services.listar_alunos,
+    services.atualizar_aluno, services.remover_aluno,
+    AlunoCreate, AlunoUpdate, AlunoFilter,
+)
 register_crud(
     "/instrutores",
-    "Instrutor",
-    instrutores,
-    InstrutorCreate,
-    InstrutorUpdate,
-    InstrutorFilter,
+    services.criar_instrutor, services.buscar_instrutor, services.listar_instrutores,
+    services.atualizar_instrutor, services.remover_instrutor,
+    InstrutorCreate, InstrutorUpdate, InstrutorFilter,
 )
-register_crud("/avaliacoes", "Avaliação física", avaliacoes, AvaliacaoCreate, AvaliacaoUpdate, AvaliacaoFilter)
-register_crud("/treinos", "Treino", treinos, TreinoCreate, TreinoUpdate, TreinoFilter)
-register_crud("/exercicios", "Exercício", exercicios, ExercicioCreate, ExercicioUpdate, ExercicioFilter)
+register_crud(
+    "/avaliacoes",
+    services.criar_avaliacao_fisica, services.buscar_avaliacao_fisica, services.listar_avaliacoes_fisicas,
+    services.atualizar_avaliacao_fisica, services.remover_avaliacao_fisica,
+    AvaliacaoCreate, AvaliacaoUpdate, AvaliacaoFilter,
+)
+register_crud(
+    "/treinos",
+    services.criar_treino, services.buscar_treino, services.listar_treinos,
+    services.atualizar_treino, services.remover_treino,
+    TreinoCreate, TreinoUpdate, TreinoFilter,
+)
+register_crud(
+    "/exercicios",
+    services.criar_exercicio, services.buscar_exercicio, services.listar_exercicios,
+    services.atualizar_exercicio, services.remover_exercicio,
+    ExercicioCreate, ExercicioUpdate, ExercicioFilter,
+)
 register_crud(
     "/itens-treino",
-    "Item de treino",
-    itens_treino,
-    ItemTreinoCreate,
-    ItemTreinoUpdate,
-    ItemTreinoFilter,
+    services.criar_item_treino, services.buscar_item_treino, services.listar_itens_treino,
+    services.atualizar_item_treino, services.remover_item_treino,
+    ItemTreinoCreate, ItemTreinoUpdate, ItemTreinoFilter,
     ("id_treino", "id_exercicio"),
 )
+
+
+@app.get("/relatorios/resumo-planos", name="relatorio_resumo_planos")
+def report_resumo_planos() -> Any:
+    return services.relatorio_resumo_planos()
+
+
+@app.get("/relatorios/painel-alunos", name="relatorio_painel_alunos")
+def report_painel_alunos() -> Any:
+    return services.relatorio_painel_alunos()
+
+
+@app.get("/relatorios/instrutores-treinos", name="relatorio_instrutores_treinos")
+def report_instrutores_treinos(max_treinos: int = Query(ge=0)) -> Any:
+    return services.relatorio_instrutores_treinos(max_treinos)
+
+
+@app.get("/relatorios/alunos-avaliacoes", name="relatorio_alunos_avaliacoes")
+def report_alunos_avaliacoes() -> Any:
+    return services.relatorio_alunos_avaliacoes()
+
+
+@app.get("/relatorios/divisao-grupos-musculares", name="relatorio_divisao_grupos_musculares")
+def report_divisao_grupos_musculares() -> Any:
+    return services.relatorio_divisao_grupos_musculares()
+
+
+@app.get("/relatorios/volume-grupo-muscular", name="relatorio_volume_grupo_muscular")
+def report_volume_grupo_muscular() -> Any:
+    return services.relatorio_volume_grupo_muscular()
