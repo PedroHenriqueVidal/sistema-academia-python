@@ -1,5 +1,3 @@
-"""Comandos de preparação do banco da academia."""
-
 from pathlib import Path
 
 import psycopg
@@ -9,8 +7,12 @@ ROOT = Path(__file__).resolve().parents[2]
 SQL_DIR = ROOT / "sql"
 
 
-def _run_script(script: str, *, recreate: bool = False) -> None:
+def load_database_environment() -> None:
     load_dotenv()
+
+
+def _run_script(script: str, *, recreate: bool = False) -> None:
+    load_database_environment()
     with psycopg.connect("") as connection:
         if recreate:
             connection.execute(
