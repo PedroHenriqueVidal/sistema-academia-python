@@ -1,0 +1,32 @@
+"""Comandos de preparação do banco da academia."""
+
+from pathlib import Path
+
+import psycopg
+from dotenv import load_dotenv
+
+ROOT = Path(__file__).resolve().parents[2]
+SQL_DIR = ROOT / "sql"
+
+
+def _run_script(script: str, *, recreate: bool = False) -> None:
+    load_dotenv()
+    with psycopg.connect("") as connection:
+        if recreate:
+            connection.execute(
+                """
+                DROP TABLE IF EXISTS Item_Treino, Exercicio, Treino,
+                    Avaliacao_Fisica, Instrutor, Aluno, Plano CASCADE;
+                DROP TYPE IF EXISTS grupo_muscular CASCADE;
+                """
+            )
+        connection.execute(script)
+
+
+def create_schema(*, recreate: bool = False) -> None:
+    _run_script((SQL_DIR / "esquema.sql").read_text(encoding="utf-8"), recreate=recreate)
+
+
+def populate() -> None:
+    script = (SQL_DIR / "dados_iniciais.sql").read_text(encoding="utf-8")
+    _run_script(script)
