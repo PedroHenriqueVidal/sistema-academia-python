@@ -2,6 +2,7 @@ from datetime import date
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Query, Request, Response
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -14,6 +15,7 @@ from academia.dto import (
     GrupoMuscular,
     InstrutorCreate,
     InstrutorUpdate,
+    ItemTreinoBase,
     ItemTreinoCreate,
     ItemTreinoUpdate,
     PlanoCreate,
@@ -78,7 +80,18 @@ class ItemTreinoFilter(InputModel):
     id_exercicio: int | None = Field(default=None, gt=0)
 
 
+class TreinoCompletoInput(InputModel):
+    treino: TreinoCreate
+    itens: list[ItemTreinoBase]
+
+
 app = FastAPI(title="Sistema Academia")
+
+
+@app.exception_handler(RequestValidationError)
+async def handle_request_validation(_request: Request, error: RequestValidationError) -> JSONResponse:
+    campos = ", ".join(".".join(str(part) for part in item["loc"][1:]) for item in error.errors())
+    return JSONResponse(status_code=422, content={"detail": f"Dados inválidos ou ausentes. Verifique os campos: {campos}."})
 
 
 @app.exception_handler(RegistroNaoEncontrado)
@@ -105,7 +118,11 @@ def validate(model: type[BaseModel], data: dict[str, Any]) -> BaseModel:
     try:
         return model.model_validate(data)
     except ValidationError as error:
-        raise HTTPException(status_code=422, detail=str(error)) from error
+        campos = ", ".join(".".join(str(part) for part in item["loc"]) for item in error.errors())
+        raise HTTPException(
+            status_code=422,
+            detail=f"Dados inválidos. Verifique os campos: {campos}.",
+        ) from error
 
 
 def register_crud(
@@ -257,3 +274,22 @@ def report_divisao_grupos_musculares() -> Any:
 @app.get("/relatorios/volume-grupo-muscular", name="relatorio_volume_grupo_muscular")
 def report_volume_grupo_muscular() -> Any:
     return services.relatorio_volume_grupo_muscular()
+
+
+@app.post("/negocio/treinos-completos", status_code=201, name="criar_treino_completo")
+def create_complete_workout(payload: TreinoCompletoInput) -> Any:
+    return services.criar_treino_completo(payload.treino, payload.itens)
+
+
+@app.patch("/alunos/{id_aluno}/plano", name="alterar_plano_aluno")
+def change_student_plan(id_aluno: int, id_plano: int = Query(gt=0)) -> Any:
+    return services.alterar_plano_aluno(id_aluno, id_plano)
+
+
+@app.post("/negocio/exercicios-lote", name="cadastrar_exercicios_em_lote")
+def create_exercises_batch(payload: list[ExercicioCreate]) -> Any:
+    resultado = services.cadastrar_exercicios_em_lote(payload)
+    return {
+        "criados": [item.model_dump(mode="json") for item in resultado["criados"]],
+        "erros": [str(item) for item in resultado["erros"]],
+    }

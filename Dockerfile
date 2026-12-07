@@ -9,8 +9,9 @@ ENV UV_NO_DEV=1 \
 
 WORKDIR /app
 
-COPY pyproject.toml uv.lock ./
+COPY pyproject.toml uv.lock README.md ./
 COPY src ./src
+COPY sql ./sql
 
 RUN uv sync --locked --no-dev
 

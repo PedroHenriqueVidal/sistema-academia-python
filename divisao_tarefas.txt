@@ -1,0 +1,24 @@
+DIVISÃO DE TAREFAS — TP2
+
+Membros:
+
+Henrique Costa Cavalcante - 583288
+1. Criar esquema do Banco de Dados
+2. Povoar o Banco de Dados
+
+Carlos Rodrigues Nobre - 581559
+3. Criar txt da divisão de tarefas
+4. Criar dois usuários do Banco, um com acesso administrativo ao banco de dados criado e outro com permissão de só leitura ao banco de dados criado
+
+Pedro Henrique Pinto Vidal - 578254
+5. Criar consultas úteis ao sistema
+6. Criar pelo menos uma visão útil para o sistema
+
+OBS: Todos os membros da equipe participaram ativamente desenvolvendo a atividade proposta.
+
+DIVISÃO DE TAREFAS — TP3
+
+O trabalho de interfaces, testes automatizados e documentação foi realizado por
+Carlos Rodrigues Nobre, conforme a solicitação para esta etapa. A divisão das
+demais partes do TP3 deve ser atualizada pela equipe conforme a participação
+efetiva de cada integrante.
